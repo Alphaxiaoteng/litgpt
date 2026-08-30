@@ -1,4 +1,5 @@
 import sys
+import warnings
 from pathlib import Path
 
 from litgpt.utils import CLI
@@ -39,17 +40,20 @@ def save_hyperparameters(
     """Captures the CLI parameters passed to `function` without running `function` and saves them to the checkpoint."""
     from jsonargparse import capture_parser
 
-    # TODO: Make this more robust
-    # This hack strips away the subcommands from the top-level CLI
-    # to parse the file as if it was called as a script
+    # Strip the top-level CLI subcommand to parse the function arguments.
     if known_commands is None:
         known_commands = parser_commands()
-    known_commands = [(c,) for c in known_commands]
-    for known_command in known_commands:
-        unwanted = slice(1, 1 + len(known_command))
-        if tuple(sys.argv[unwanted]) == known_command:
-            sys.argv[unwanted] = []
+    args = sys.argv[1:]
+    is_known_command = bool(args) and args[0] in known_commands
+    if is_known_command:
+        args = args[1:]
 
     parser = capture_parser(lambda: CLI(function))
-    config = parser.parse_args()
+    try:
+        config = parser.parse_args(args)
+    except SystemExit as ex:
+        if is_known_command or ex.code == 0:
+            raise
+        warnings.warn("Skipping hyperparameter saving because the current command line arguments could not be parsed.")
+        return
     parser.save(config, checkpoint_dir / "hyperparameters.yaml", overwrite=True)

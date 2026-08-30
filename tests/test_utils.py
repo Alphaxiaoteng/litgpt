@@ -285,7 +285,8 @@ def _test_function2(out_dir: Path, foo: bool = False, bar: int = 1):
     ],
 )
 def test_save_hyperparameters_known_commands(command, tmp_path):
-    with mock.patch("sys.argv", [*command.split(" "), str(tmp_path), "--foo", "True"]):
+    args = [*command.split(" "), str(tmp_path), "--foo", "True"]
+    with mock.patch("sys.argv", args):
         save_hyperparameters(_test_function2, tmp_path)
 
     with open(tmp_path / "hyperparameters.yaml", encoding="utf-8") as file:
@@ -294,6 +295,24 @@ def test_save_hyperparameters_known_commands(command, tmp_path):
     assert hparams["out_dir"] == str(tmp_path)
     assert hparams["foo"] is True
     assert hparams["bar"] == 1
+    assert args == [*command.split(" "), str(tmp_path), "--foo", "True"]
+
+
+def test_save_hyperparameters_unknown_command(tmp_path):
+    args = ["custom_wrapper.py", "--wrapper-config", "config.yaml"]
+    with mock.patch("sys.argv", args), pytest.warns(UserWarning, match="Skipping hyperparameter saving"):
+        save_hyperparameters(_test_function2, tmp_path)
+
+    assert not (tmp_path / "hyperparameters.yaml").exists()
+    assert args == ["custom_wrapper.py", "--wrapper-config", "config.yaml"]
+
+
+def test_save_hyperparameters_known_command_error(tmp_path):
+    args = ["litgpt", "pretrain", "--bad-flag"]
+    with mock.patch("sys.argv", args), pytest.raises(SystemExit):
+        save_hyperparameters(_test_function2, tmp_path)
+
+    assert args == ["litgpt", "pretrain", "--bad-flag"]
 
 
 def test_choose_logger(tmp_path):
